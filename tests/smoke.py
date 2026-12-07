@@ -52,7 +52,7 @@ def verify_application(executable: Path, work: Path) -> None:
         path = notices / document
         if not path.is_file() or path.stat().st_size < 200:
             raise AssertionError(f"Missing third-party notice: {document}")
-    print(f"Third-party notices verified for {executable}")
+    print("Third-party notices verified")
 
     video = make_video(work / "合成视频.mkv")
     gray = np.full((2, 16, 16), 45, dtype=np.uint8)

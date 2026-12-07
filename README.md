@@ -4,7 +4,17 @@
 
 ## 下载与使用
 
-从 [GitHub Releases](https://github.com/SuzukiRenn/Video2Pictures/releases) 下载并解压对应的 ZIP。Windows x64 打开 `Video2Pictures.exe`，并将 `_internal` 留在同一个文件夹内。macOS 选 `macos-arm64`（Apple Silicon）或 `macos-x64`（Intel），打开 `Video2Pictures.app`。macOS 构建使用临时签名，尚未做 Apple 公证，首次打开时系统可能拦截。
+从 [GitHub Releases](https://github.com/SuzukiRenn/Video2Pictures/releases) 下载对应系统的安装包或便携 ZIP。
+
+| 系统 | 安装包 | 便携版 |
+| --- | --- | --- |
+| Windows x64 | `Video2Pictures-windows-x64-setup.exe` | `Video2Pictures-windows-x64.zip` |
+| macOS Apple Silicon | `Video2Pictures-macos-arm64.pkg` | `Video2Pictures-macos-arm64.zip` |
+| macOS Intel | `Video2Pictures-macos-x64.pkg` | `Video2Pictures-macos-x64.zip` |
+
+Windows 安装包默认安装到当前用户的 `%LOCALAPPDATA%\Programs\Video2Pictures`，从开始菜单启动，也可通过系统的已安装应用列表卸载。Windows 便携版解压后打开 `Video2Pictures.exe`，将 `_internal` 留在同一目录。
+
+macOS 安装包将应用放入 `/Applications`，便携版解压后打开 `Video2Pictures.app`。应用使用临时签名，PKG 尚未做 Apple 公证，首次打开时系统可能拦截。
 
 安装包随附许可文本和[第三方组件来源说明](third-party/README.md)。
 
@@ -43,4 +53,12 @@ python scripts/package.py
 python -m tests.smoke release/Video2Pictures-windows-x64.zip
 ```
 
-最后一条命令按平台更换 ZIP 文件名。GitHub Actions 在 Windows x64、macOS Apple Silicon 和 Intel 上分别测试、构建，并从解压后的应用导出合成视频和 DICOM。`main` 的构建结果在 Actions 中下载，`v*` 标签通过三项构建后生成 Release 附件。
+最后一条命令按平台更换 ZIP 文件名。加上 `--installer-version 1.2.0` 可同时生成 ZIP 和安装包。Windows 构建需 Inno Setup 6.3 或 7，编译器位于其他目录时用 `--iscc` 指定，检测到简体中文语言文件时优先使用它。macOS 构建使用系统的 `pkgbuild` 和 `productbuild`。
+
+本机可以使用独立输出目录构建，保留日常使用的便携版。
+
+```sh
+python scripts/package.py --installer-version 1.2.0 --work-dir build/v1.2.0 --dist-dir dist/v1.2.0 --release-dir release/v1.2.0
+```
+
+GitHub Actions 在三种目标系统上构建两个版本，并用合成视频和 DICOM 分别验证解压后的应用和实际安装的应用。Windows 还验证开始菜单入口和卸载。`main` 的构建结果在 Actions 中下载，`v*` 标签通过全部检查后生成六个 Release 附件。

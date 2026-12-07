@@ -23,10 +23,14 @@ executable = EXE(
 )
 directory = COLLECT(executable, analysis.binaries, analysis.datas, name=name, upx=False)
 if sys.platform == "darwin":
+    bundle_version = os.environ.get("VIDEO2PICTURES_BUILD_VERSION")
+    info_plist = {"NSHighResolutionCapable": True}
+    if bundle_version:
+        info_plist["CFBundleVersion"] = bundle_version
     bundle = BUNDLE(
         directory,
         name=f"{name}.app",
         bundle_identifier="io.github.suzukirenn.video2pictures",
-        version=os.environ.get("VIDEO2PICTURES_BUILD_VERSION", "0.0.0"),
-        info_plist={"NSHighResolutionCapable": True},
+        version=bundle_version or "0.0.0",
+        info_plist=info_plist,
     )

@@ -37,7 +37,7 @@ def build_windows_installer(iscc: Path, payload: Path, release: Path, version: s
     return release / f"{NAME}-windows-x64-setup.exe"
 
 
-def build_mac_installer(app: Path, work: Path, output: Path, version: str) -> None:
+def build_mac_installer(app: Path, work: Path, output: Path, version: str, architecture: str) -> None:
     with TemporaryDirectory(prefix="installer-", dir=work) as temporary:
         staging = Path(temporary)
         payload = staging / "payload"
@@ -57,8 +57,11 @@ def build_mac_installer(app: Path, work: Path, output: Path, version: str) -> No
             "--install-location", "/Applications", "--identifier", MAC_PACKAGE_ID, "--version", version,
             str(component_pkg),
         ], check=True)
+        requirements = staging / "requirements.plist"
+        requirements.write_bytes(plistlib.dumps({"arch": [architecture]}))
         subprocess.run([
-            "/usr/bin/productbuild", "--package", str(component_pkg), "--version", version, str(output),
+            "/usr/bin/productbuild", "--product", str(requirements), "--package", str(component_pkg),
+            "--version", version, str(output),
         ], check=True)
 
 
@@ -116,9 +119,10 @@ def main() -> None:
             installer = build_windows_installer(iscc, dist / NAME, release, version)
         else:
             installer = basename.with_suffix(".pkg")
-            build_mac_installer(dist / f"{NAME}.app", work, installer, version)
+            build_mac_installer(dist / f"{NAME}.app", work, installer, version, machine)
         print(installer)
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="backslashreplace")
     main()

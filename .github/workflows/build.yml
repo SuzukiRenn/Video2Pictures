@@ -14,6 +14,8 @@ jobs:
   build:
     name: ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
+    env:
+      PACKAGE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '1.2.0' }}
     strategy:
       fail-fast: false
       matrix:
@@ -36,8 +38,6 @@ jobs:
       - run: python -m unittest discover -v
       - name: Build portable ZIP and installer
         shell: bash
-        env:
-          PACKAGE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '1.2.0' }}
         run: python scripts/package.py --installer-version "$PACKAGE_VERSION"
       - run: python -m tests.smoke release/Video2Pictures-${{ matrix.target }}.zip
       - name: Install, test and uninstall on Windows
@@ -54,12 +54,13 @@ jobs:
           $silent = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
           $process = Start-Process -FilePath $setup.Path -ArgumentList ($silent + '/SP-') -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "Setup exited with $($process.ExitCode)" }
-          if (!(Test-Path -LiteralPath $uninstallKey)) { throw 'Missing per-user uninstall entry' }
-          if (!(Test-Path -LiteralPath $shortcut -PathType Leaf)) { throw 'Missing Start menu shortcut' }
           $executable = Join-Path $installation 'Video2Pictures.exe'
-          $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
-          if ($link.TargetPath -ne $executable) { throw 'Unexpected Start menu target' }
           try {
+            $entry = Get-ItemProperty -LiteralPath $uninstallKey
+            if ($entry.DisplayVersion -ne ($env:PACKAGE_VERSION -replace '^v', '')) { throw 'Unexpected installed version' }
+            if (!(Test-Path -LiteralPath $shortcut -PathType Leaf)) { throw 'Missing Start menu shortcut' }
+            $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
+            if ($link.TargetPath -ne $executable) { throw 'Unexpected Start menu target' }
             python -m tests.smoke --installed $executable
             if ($LASTEXITCODE -ne 0) { throw 'Installed application smoke test failed' }
           } finally {
@@ -81,6 +82,18 @@ jobs:
           sudo /usr/sbin/installer -pkg "release/Video2Pictures-${PACKAGE_TARGET}.pkg" -target /
           /usr/sbin/pkgutil --pkg-info io.github.suzukirenn.video2pictures
           /usr/bin/codesign --verify --deep --strict --verbose=2 "$app"
+          python - "$app" <<'PY'
+          import os
+          import sys
+          from pathlib import Path
+
+          original = Path("dist/Video2Pictures.app")
+          installed = Path(sys.argv[1])
+          for source in original.rglob("*"):
+              if source.is_symlink():
+                  target = installed / source.relative_to(original)
+                  assert target.is_symlink() and os.readlink(target) == os.readlink(source), target
+          PY
           python -m tests.smoke --installed "$app/Contents/MacOS/Video2Pictures"
       - uses: actions/upload-artifact@v6
         with:
@@ -114,4 +127,5 @@ jobs:
             release/Video2Pictures-{macos-arm64,macos-x64}.pkg
           )
           for asset in "${assets[@]}"; do test -s "$asset"; done
-          gh release create "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+          gh release create "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --notes 'macOS 的 PKG 尚未通过 Apple 公证。'
