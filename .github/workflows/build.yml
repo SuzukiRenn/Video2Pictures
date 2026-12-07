@@ -18,9 +18,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: windows-2022, architecture: x64, target: windows-x64 }
-          - { runner: macos-15, architecture: arm64, target: macos-arm64 }
-          - { runner: macos-15-intel, architecture: x64, target: macos-x64 }
+          - { runner: windows-2022, architecture: x64, target: windows-x64, installer: '-setup.exe' }
+          - { runner: macos-15, architecture: arm64, target: macos-arm64, installer: '.pkg' }
+          - { runner: macos-15-intel, architecture: x64, target: macos-x64, installer: '.pkg' }
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -34,12 +34,60 @@ jobs:
       - run: >-
           python -m pip install --only-binary=:all: -r requirements-build.txt
       - run: python -m unittest discover -v
-      - run: python scripts/package.py
+      - name: Build portable ZIP and installer
+        shell: bash
+        env:
+          PACKAGE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '1.2.0' }}
+        run: python scripts/package.py --installer-version "$PACKAGE_VERSION"
       - run: python -m tests.smoke release/Video2Pictures-${{ matrix.target }}.zip
+      - name: Install, test and uninstall on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installation = Join-Path $env:LOCALAPPDATA 'Programs\Video2Pictures'
+          $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Video2Pictures.lnk'
+          $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{A4C7485B-31B6-40F4-8EDF-C78473D9B08D}_is1'
+          foreach ($path in @($installation, $shortcut, $uninstallKey)) {
+            if (Test-Path -LiteralPath $path) { throw "Existing installation item: $path" }
+          }
+          $setup = Resolve-Path 'release/Video2Pictures-windows-x64-setup.exe'
+          $silent = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
+          $process = Start-Process -FilePath $setup.Path -ArgumentList ($silent + '/SP-') -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Setup exited with $($process.ExitCode)" }
+          if (!(Test-Path -LiteralPath $uninstallKey)) { throw 'Missing per-user uninstall entry' }
+          if (!(Test-Path -LiteralPath $shortcut -PathType Leaf)) { throw 'Missing Start menu shortcut' }
+          $executable = Join-Path $installation 'Video2Pictures.exe'
+          $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
+          if ($link.TargetPath -ne $executable) { throw 'Unexpected Start menu target' }
+          try {
+            python -m tests.smoke --installed $executable
+            if ($LASTEXITCODE -ne 0) { throw 'Installed application smoke test failed' }
+          } finally {
+            $uninstaller = Join-Path $installation 'unins000.exe'
+            $process = Start-Process -FilePath $uninstaller -ArgumentList $silent -Wait -PassThru
+            if ($process.ExitCode -ne 0) { throw "Uninstaller exited with $($process.ExitCode)" }
+            foreach ($path in @($executable, $shortcut, $uninstallKey)) {
+              if (Test-Path -LiteralPath $path) { throw "Uninstall left behind: $path" }
+            }
+          }
+      - name: Install and test on macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          PACKAGE_TARGET: ${{ matrix.target }}
+        run: |
+          app=/Applications/Video2Pictures.app
+          test ! -e "$app"
+          sudo /usr/sbin/installer -pkg "release/Video2Pictures-${PACKAGE_TARGET}.pkg" -target /
+          /usr/sbin/pkgutil --pkg-info io.github.suzukirenn.video2pictures
+          /usr/bin/codesign --verify --deep --strict --verbose=2 "$app"
+          python -m tests.smoke --installed "$app/Contents/MacOS/Video2Pictures"
       - uses: actions/upload-artifact@v6
         with:
           name: Video2Pictures-${{ matrix.target }}
-          path: release/Video2Pictures-${{ matrix.target }}.zip
+          path: |
+            release/Video2Pictures-${{ matrix.target }}.zip
+            release/Video2Pictures-${{ matrix.target }}${{ matrix.installer }}
           if-no-files-found: error
           compression-level: 0
 
@@ -55,11 +103,15 @@ jobs:
           pattern: Video2Pictures-*
           path: release
           merge-multiple: true
-      - name: Publish three verified ZIPs
+      - name: Publish six verified packages
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          assets=(release/Video2Pictures-{windows-x64,macos-arm64,macos-x64}.zip)
+          assets=(
+            release/Video2Pictures-{windows-x64,macos-arm64,macos-x64}.zip
+            release/Video2Pictures-windows-x64-setup.exe
+            release/Video2Pictures-{macos-arm64,macos-x64}.pkg
+          )
           for asset in "${assets[@]}"; do test -s "$asset"; done
           gh release create "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

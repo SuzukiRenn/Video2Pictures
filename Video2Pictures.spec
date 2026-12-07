@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 
@@ -26,5 +27,6 @@ if sys.platform == "darwin":
         directory,
         name=f"{name}.app",
         bundle_identifier="io.github.suzukirenn.video2pictures",
+        version=os.environ.get("VIDEO2PICTURES_BUILD_VERSION", "0.0.0"),
         info_plist={"NSHighResolutionCapable": True},
     )
