@@ -94,6 +94,7 @@ class Application:
         style.configure("Plain.TFrame", background=SURFACE)
         style.configure("TLabel", background=SURFACE, foreground=TEXT, font=body)
         style.configure("Section.TLabel", font=(family, 12, "bold"))
+        style.configure("FrameCount.TLabel", foreground=TEXT, font=strong)
         style.configure("Count.TLabel", foreground=MUTED, font=(family, 10))
         style.configure("Status.TLabel", background=BACKGROUND, font=strong)
         style.configure("Detail.TLabel", background=BACKGROUND, foreground=MUTED, font=(family, 10))
@@ -132,7 +133,6 @@ class Application:
         files.grid(row=0, sticky="ew", pady=(0, pad(13)))
         files.columnconfigure(1, weight=1)
         ttk.Label(files, text="文件", style="Section.TLabel").grid(row=0, column=0, sticky="w", pady=(0, pad(8)))
-        ttk.Label(files, textvariable=self.frame_info, style="Count.TLabel").grid(row=0, column=1, columnspan=2, sticky="e")
         self.choose_input = ttk.Button(files, text="选择文件…", command=self._choose_input)
         self.choose_output = ttk.Button(files, text="选择目录…", command=self._choose_output)
         for row, label, variable, button in (
@@ -147,8 +147,15 @@ class Application:
         options = ttk.Frame(body, style="Surface.TFrame", padding=(pad(17), pad(12)))
         options.grid(row=1, sticky="ew")
         options.columnconfigure(0, weight=1)
-        ttk.Label(options, text="帧选择", style="Section.TLabel").grid(row=0, column=0, sticky="w")
-        ttk.Label(options, textvariable=self.selection_info, style="Count.TLabel").grid(row=0, column=1, sticky="e")
+
+        heading = ttk.Frame(options, style="Plain.TFrame")
+        heading.grid(row=0, column=0, columnspan=2, sticky="ew")
+        heading.columnconfigure(1, weight=1)
+        ttk.Label(heading, text="帧选择", style="Section.TLabel").grid(row=0, column=0, sticky="nw", padx=(0, pad(14)))
+        ttk.Label(heading, textvariable=self.frame_info, style="FrameCount.TLabel", wraplength=pad(220)).grid(
+            row=0, column=1, sticky="nw")
+        ttk.Label(heading, textvariable=self.selection_info, style="Count.TLabel", wraplength=pad(185), justify="right").grid(
+            row=0, column=2, sticky="ne", padx=(pad(14), 0))
 
         modes = ttk.Frame(options, style="Plain.TFrame")
         modes.grid(row=1, column=0, columnspan=2, sticky="w", pady=(pad(6), pad(7)))
@@ -207,11 +214,11 @@ class Application:
     def load(self, path: Path) -> None:
         self.source = None
         self.path.set(str(path))
-        self.frame_info.set("")
+        self.frame_info.set("正在统计帧数…")
         if not self.custom_destination:
             self.destination.set(str(path.parent / f"{path.stem}_frames"))
         self._count_selection()
-        self._show_status("正在读取帧数…")
+        self._show_status("")
         self.progress.configure(mode="indeterminate", value=0)
         self.progress.start(16)
         self._start("inspect", lambda report: inspect_source(path, cancel=self.cancel, progress=report))
@@ -233,12 +240,12 @@ class Application:
 
     def _count_selection(self, *_args) -> None:
         self.selection_info.set("")
-        if self.source is not None and self.mode.get() != "all":
+        if self.source is not None:
             try:
                 plan = select_frames(self.source.total, self.mode.get(), self.value.get())
             except ValueError:
                 return
-            self.selection_info.set(f"将导出 {plan.count:,} 张")
+            self.selection_info.set(f"预计导出：{plan.count:,} 张")
 
     def _update_controls(self) -> None:
         busy = self.job is not None
@@ -324,9 +331,14 @@ class Application:
         job, self.job = self.job, None
         self.progress.stop()
         self.progress.configure(mode="determinate", value=0, maximum=100)
+        if job == "inspect":
+            self.frame_info.set("")
+            if event == "done" and self.cancel.is_set():
+                event, payload = "cancelled", 0
         if event == "done" and job == "inspect":
             self.source = payload
-            self.frame_info.set(f"{payload.kind}  ·  {payload.total:,} 帧")
+            label = "DICOM 总帧数" if payload.kind == "DICOM" else "视频总帧数"
+            self.frame_info.set(f"{label}：{payload.total:,} 帧")
             self._show_status("可以导出")
         elif event == "done":
             self.progress.configure(value=100)
@@ -342,6 +354,8 @@ class Application:
     def _request_cancel(self) -> None:
         self.cancel.set()
         self.action.state(["disabled"])
+        if self.job == "inspect":
+            self.frame_info.set("")
         self._show_status("正在取消…")
 
     def _close(self) -> None:
