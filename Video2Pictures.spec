@@ -9,6 +9,7 @@ from scripts.notices import bundled_notices
 analysis = Analysis(
     [str(root / "video2pictures" / "__main__.py")],
     pathex=[str(root)],
+    datas=[(str(root / "LICENSE"), ".")],
 )
 analysis.datas += Tree(str(root / "third-party"), prefix="third-party")
 analysis.datas += bundled_notices(analysis.binaries)

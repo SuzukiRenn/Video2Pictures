@@ -128,4 +128,4 @@ jobs:
           )
           for asset in "${assets[@]}"; do test -s "$asset"; done
           gh release create "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
-            --notes 'macOS 的 PKG 尚未通过 Apple 公证。'
+            --notes 'macOS 的 PKG 尚未通过 Apple 公证。Windows 签名状态见 [Code signing policy](https://github.com/SuzukiRenn/Video2Pictures#code-signing-policy)。'

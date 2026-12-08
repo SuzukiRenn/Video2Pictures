@@ -28,13 +28,21 @@ def verify_application(executable: Path, work: Path) -> None:
     if sys.platform == "win32":
         system = Path(os.environ["SystemRoot"])
         environment["PATH"] = os.pathsep.join(map(str, (system / "System32", system)))
-        notices = executable.parent / "_internal" / "third-party"
+        resources = executable.parent / "_internal"
         tcl_tk_version = "8.6.15"
     else:
         environment["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
-        notices = executable.parents[1] / "Resources" / "third-party"
+        resources = executable.parents[1] / "Resources"
         tcl_tk_version = "9.0.3"
 
+    project_license = (Path(__file__).resolve().parents[1] / "LICENSE").read_bytes()
+    if project_license.splitlines()[:3] != [b"MIT License", b"", b"Copyright (c) 2026 SuzukiRenn"]:
+        raise AssertionError("Unexpected Video2Pictures project license in the repository")
+    packaged_license = resources / "LICENSE"
+    if not packaged_license.is_file() or packaged_license.read_bytes() != project_license:
+        raise AssertionError("Missing or mismatched Video2Pictures project license in the package")
+
+    notices = resources / "third-party"
     for document in (
         "README.md",
         "licenses/CPython-3.14.6/LICENSE",
@@ -52,7 +60,7 @@ def verify_application(executable: Path, work: Path) -> None:
         path = notices / document
         if not path.is_file() or path.stat().st_size < 200:
             raise AssertionError(f"Missing third-party notice: {document}")
-    print("Third-party notices verified")
+    print("Project license and third-party notices verified")
 
     video = make_video(work / "合成视频.mkv")
     gray = np.full((2, 16, 16), 45, dtype=np.uint8)

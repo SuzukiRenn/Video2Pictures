@@ -2,6 +2,16 @@
 
 离线桌面工具，按帧将视频或单帧、多帧 DICOM 导出为 PNG 或 JPEG。
 
+## Code signing policy
+
+**Windows 签名状态**：v1.2.0 的主程序和安装程序均未签名。项目正在准备申请 [SignPath Foundation 免费开源代码签名](https://signpath.org/terms)。获批并验证签名后，将在相应版本的下载页注明签名服务和证书发布者。
+
+**维护与审批**：[SuzukiRenn](https://github.com/SuzukiRenn) 维护仓库及发布流程。拟由该账号负责代码审查和发布签名审批。启用签名后，外部贡献须经维护者审查，参与成员须在 GitHub 和 SignPath 使用多因素认证，每次签名须由审批人核对发布标签、提交及对应的 GitHub Actions 构建产物后手动批准。申请签名的目标是本项目构建的 Windows 主程序和安装程序。随包第三方库保留各自的来源和签名。
+
+### Privacy policy
+
+视频、DICOM 和导出的图片均在用户选择的位置处理。应用不会将影像、DICOM 元数据、文件名或使用记录发送给维护者或分析服务。Windows 安装程序在本机创建程序文件、开始菜单入口和卸载项。
+
 ## 下载与使用
 
 从 [GitHub Releases](https://github.com/SuzukiRenn/Video2Pictures/releases) 下载对应系统的安装包或便携 ZIP。
@@ -28,6 +38,10 @@ macOS 安装包将应用放入 `/Applications`，便携版解压后打开 `Video
 默认 PNG，JPEG 为有损压缩。输出按原始帧号命名，如 `frame_000005.png`。文件名冲突时追加 `_2` 等后缀。取消或出错后，已经写完的图片会保留。
 
 视频按播放顺序计数，长视频需要先解码一遍。导出保留像素分辨率，并应用视频的直角旋转元数据。DICOM 读取文件内的帧，灰阶输出为 8 位显示图，优先使用 VOI LUT 或第一组窗宽窗位，处理 MONOCHROME1 反相。支持常见未压缩灰阶、RGB 和 YBR 图像，以及解码器可读的压缩格式。遇到无法解码的文件时，窗口会显示原因。请保留原始 DICOM 以保留原始像素值及元数据。
+
+## 许可
+
+本项目自有代码采用 MIT 许可证。随包提供的第三方组件各自适用其上游许可。 [MIT 许可证](LICENSE) · [第三方许可与组件来源](third-party/README.md)
 
 ## 从源码运行和打包
 
